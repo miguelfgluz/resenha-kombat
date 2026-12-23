@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Resenha Kombat">
+<meta name="theme-color" content="#050508">
+<meta name="robots" content="noindex">
+<title>RESENHA KOMBAT</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root { --l: env(safe-area-inset-left, 0px); --r: env(safe-area-inset-right, 0px); --t: env(safe-area-inset-top, 0px); --b: env(safe-area-inset-bottom, 0px); --s: clamp(46px, 15.5vh, 66px); }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: #050508; color: #ffe9c4; overflow: hidden; overscroll-behavior: none; touch-action: none; position: fixed; inset: 0; font: 700 14px/1.35 system-ui, sans-serif;
+	-webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+#canvas { display: block; outline: none; width: min(100vw, calc(100vh * 16 / 9)) !important; height: auto !important; aspect-ratio: 16 / 9; touch-action: none; }
+@supports (height: 100dvh) { #canvas { width: min(100vw, calc(100dvh * 16 / 9)) !important; } }
+[hidden] { display: none !important; }
+
+#pad, .b { touch-action: none; }
+#controls { position: absolute; inset: 0; pointer-events: none; }
+#pad { position: absolute; pointer-events: auto; left: calc(var(--l) * .6 + 4px); bottom: calc(var(--b) + 36px); width: calc(var(--s) * 3.1); height: calc(var(--s) * 3.1); }
+#pad svg { width: 100%; height: 100%; opacity: .62; }
+#pad .arm { fill: #1b1216; stroke: #c98a2e; stroke-width: 2; }
+#pad .arm.on { fill: #c4222c; }
+.b { position: absolute; pointer-events: auto; border: 2px solid #c98a2e; background: rgba(27, 18, 22, .58); color: #ffe9c4; border-radius: 50%; display: grid; place-content: center; text-align: center; font-size: 11px; line-height: 1.1; padding: 0; }
+.b.on { background: rgba(196, 34, 44, .92); }
+.b small { font-size: 9px; font-weight: 600; opacity: .85; }
+.hit { width: var(--s); height: var(--s); }
+.heavy { border-color: #ff5a3a; }
+#lp { right: calc(var(--r) * .6 + var(--s) * 1.22 + 6px); bottom: calc(var(--b) + 40px + var(--s) * 1.12); }
+#hp { right: calc(var(--r) * .6 + 6px); bottom: calc(var(--b) + 40px + var(--s) * 1.12); }
+#lk { right: calc(var(--r) * .6 + var(--s) * 1.22 + 6px); bottom: calc(var(--b) + 40px); }
+#hk { right: calc(var(--r) * .6 + 6px); bottom: calc(var(--b) + 40px); }
+.combo { border-radius: 12px; width: calc(var(--s) * 1.22); height: calc(var(--s) * .66); font-size: 10px; }
+#especial { right: calc(var(--r) * .6 + var(--s) * 2.44 + 8px); bottom: calc(var(--b) + 40px); }
+#supremo { right: calc(var(--r) * .6 + var(--s) * 2.44 + 8px); bottom: calc(var(--b) + 40px + var(--s) * .76); border-color: #ffd34d; }
+#furia { right: calc(var(--r) * .6 + var(--s) * 2.44 + 8px); bottom: calc(var(--b) + 40px + var(--s) * 1.52); border-color: #ff3b2a; }
+#ok { right: calc(var(--r) * .6 + 8px); bottom: calc(var(--b) + 44px); width: calc(var(--s) * 1.25); height: calc(var(--s) * 1.25); font-size: 15px; }
+#volta { right: calc(var(--r) * .6 + 12px); bottom: calc(var(--b) + 44px); width: var(--s); height: var(--s); }
+.sys { width: 38px; height: 38px; font-size: 15px; top: calc(var(--t) + 58px); }
+#pausa { right: calc(var(--r) * .6 + 8px); }
+#tela { left: calc(var(--l) * .6 + 8px); }
+
+/* Celular em pé: jogo em cima, botões embaixo. */
+@media (orientation: portrait) {
+	:root { --s: clamp(54px, 17vw, 84px); }
+	#stage { align-items: flex-start; padding-top: calc(var(--t) + 48px); }
+	.touch #controls { --b: 9vh; }
+	.sys { top: calc(var(--t) + 5px); }
+	#pad { width: calc(var(--s) * 2.5); height: calc(var(--s) * 2.5); }
+	#especial, #supremo, #furia { bottom: calc(var(--b) + 60px + var(--s) * 2.3); height: calc(var(--s) * .72); width: calc((100vw - 40px) / 3); }
+	#furia { right: calc(24px + (100vw - 40px) / 3 * 2 + 4px); } #especial { right: calc(14px + (100vw - 40px) / 3); } #supremo { right: 6px; }
+}
+#dica { position: absolute; left: 0; right: 0; bottom: calc(var(--b) + 6px); text-align: center; font-size: 12px; opacity: .75; pointer-events: none; }
+@media (orientation: landscape) { #dica { display: none; } }
+
+#gate { position: absolute; inset: 0; border: 0; width: 100%; background: radial-gradient(circle at 50% 40%, #3a0a10, #050508 70%); color: inherit; font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; text-align: center; }
+#gate img { width: min(28vh, 28vw, 150px); image-rendering: pixelated; }
+#gate h1 { margin: 0; font-size: clamp(26px, 8vh, 48px); line-height: 1; letter-spacing: .04em; font-style: italic; color: #ffcf5a; }
+#gate h1 b { color: #ff5a3a; }
+#bar { width: min(320px, 70vw); height: 12px; border: 2px solid #c98a2e; padding: 2px; }
+#bar i { display: block; height: 100%; width: 0; background: #e2332c; }
+#start { font-size: 18px; color: #fff; animation: blink 1.1s steps(2, jump-none) infinite; }
+@keyframes blink { from { opacity: 1; } to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { #start { animation: none; } }
+#note { max-width: 34em; font-size: 13px; font-weight: 500; white-space: pre-line; }
+#help { position: absolute; inset: 0; background: rgba(5, 5, 8, .88); display: grid; place-content: center; padding: 20px; }
+#help div { max-width: 360px; border: 2px solid #c98a2e; background: #1b1216; padding: 18px; font-weight: 500; }
+#help h2 { margin: 0 0 8px; font-size: 18px; color: #ffcf5a; }
+#help ol { margin: 0 0 14px; padding-left: 20px; }
+#help button { width: 100%; min-height: 44px; border: 0; background: #c4222c; color: #fff; font: inherit; font-weight: 700; }
+</style>
+
+</head>
+<body>
+<div id="stage"><canvas id="canvas" width="1280" height="720" tabindex="0">Seu navegador não consegue mostrar o jogo.</canvas></div>
+<div id="controls" hidden>
+	<div id="pad" data-on="fight" aria-label="Direcional"><svg viewBox="0 0 120 120" aria-hidden="true">
+		<path class="arm" data-d="1" d="M44 44V8q0-4 4-4h24q4 0 4 4v36L60 60z"/><path class="arm" data-d="2" d="M76 76v36q0 4-4 4H48q-4 0-4-4V76l16-16z"/>
+		<path class="arm" data-d="4" d="M44 76H8q-4 0-4-4V48q0-4 4-4h36l16 16z"/><path class="arm" data-d="8" d="M76 44h36q4 0 4 4v24q0 4-4 4H76L60 60z"/>
+	</svg></div>
+	<div class="b hit" id="lp" data-k="lp" data-on="fight">SOCO<small>LEVE</small></div>
+	<div class="b hit heavy" id="hp" data-k="hp" data-on="fight">SOCO<small>PESADO</small></div>
+	<div class="b hit" id="lk" data-k="lk" data-on="fight">CHUTE<small>LEVE</small></div>
+	<div class="b hit heavy" id="hk" data-k="hk" data-on="fight">CHUTE<small>PESADO</small></div>
+	<div class="b combo" id="especial" data-k="lk hk" data-on="fight">ESPECIAL</div>
+	<div class="b combo" id="supremo" data-k="lp hp" data-on="fight">SUPREMO</div>
+	<div class="b combo" id="furia" data-k="hp hk" data-on="fight">FÚRIA</div>
+	<div class="b" id="ok" data-k="accept" data-on="end">OK</div>
+	<div class="b" id="volta" data-k="back" data-on="menu">VOLTA</div>
+	<div class="b sys" id="pausa" data-k="back" data-on="fight end" aria-label="Pausa">II</div>
+	<button class="b sys" id="tela" aria-label="Tela cheia"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M2 7V2h5M11 2h5v5M16 11v5h-5M7 16H2v-5"/></svg></button>
+	<div id="dica">VIRE O CELULAR DE LADO PARA A TELA FICAR MAIOR</div>
+</div>
+<button id="gate" disabled>
+	<img src="icon-192.png" alt="">
+	<h1>RESENHA <b>KOMBAT</b></h1>
+	<div id="bar"><i></i></div>
+	<div id="start" hidden>TOQUE PARA JOGAR</div>
+	<div id="note">Carregando...</div>
+</button>
+<div id="help" hidden><div>
+	<h2>Tela cheia no iPhone</h2>
+	<ol><li>Toque em Compartilhar no Safari.</li><li>Escolha Adicionar à Tela de Início.</li><li>Abra o jogo pelo ícone novo.</li></ol>
+	<button id="fechar">Entendi</button>
+</div></div>
+<script>
+// Guarda os contextos de áudio: o celular só libera som depois de um toque.
+const audios = [];
+for (const name of ['AudioContext', 'webkitAudioContext']) {
+	const Original = window[name];
+	if (Original) window[name] = class extends Original { constructor(...a) { super(...a); audios.push(this); } };
+}
+if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch (e) { /* Safari antigo */ } }
+// Sem HTTPS não há AudioWorklet: o som sai pelo caminho antigo e o marcador de posição vira um nó mudo.
+if (!isSecureContext || !window.AudioWorkletNode) window.AudioWorkletNode = function (ctx) {
+	return Object.assign(ctx.createGain(), { port: { postMessage() {}, onmessage: null }, parameters: { get: () => ({ setValueAtTime() {} }) } });
+};
+const wake = () => audios.forEach((a) => { if (a.state !== 'running' && a.state !== 'closed') a.resume().catch(() => {}); });
+</script>
+<script src="index.js"></script>
+<script>
+(() => {
+	const $ = (id) => document.getElementById(id);
+	const params = new URLSearchParams(location.search);
+	const touch = params.has('toque') || matchMedia('(pointer: coarse)').matches;
+	const canvas = $('canvas'), controls = $('controls'), pad = $('pad');
+	const buttons = [...document.querySelectorAll('.b[data-k]')];
+	const arms = [...document.querySelectorAll('.arm')];
+	// Mesmos valores de FighterInput e TouchPad.
+	const BITS = { left: 1, right: 2, up: 4, down: 8, lp: 16, hp: 32, lk: 64, hk: 128, back: 256, accept: 512 };
+	const DIRS = [['up', 1], ['down', 2], ['left', 4], ['right', 8]];
+	document.documentElement.classList.toggle('touch', touch);
+
+	// Resolução interna: múltiplo inteiro de 640x360 próximo da tela, para o pixel ficar nítido.
+	const fit = () => {
+		const k = Math.min(4, Math.max(1, Math.ceil(canvas.clientWidth * (window.devicePixelRatio || 1) / 640 - 0.15)));
+		if (canvas.width !== 640 * k) { canvas.width = 640 * k; canvas.height = 360 * k; }
+	};
+	addEventListener('resize', fit);
+	fit();
+
+	let held = 0, tapped = 0;
+	const fingers = new Map();
+	const direction = (f) => {
+		const r = pad.getBoundingClientRect();
+		const x = f.x - (r.left + r.width / 2), y = f.y - (r.top + r.height / 2);
+		if (Math.hypot(x, y) < r.width * 0.11) return 0;
+		// Oito setores; as diagonais são um pouco mais estreitas para não pular sem querer.
+		const a = Math.atan2(y, x) * 180 / Math.PI, near = (c, w) => Math.abs(((a - c + 540) % 360) - 180) < w;
+		return (near(-90, 66) ? 1 : 0) | (near(90, 66) ? 2 : 0) | (near(180, 66) || near(-180, 66) ? 4 : 0) | (near(0, 66) ? 8 : 0);
+	};
+	const refresh = () => {
+		let mask = 0, dirs = 0;
+		const down = new Set();
+		for (const f of fingers.values()) {
+			if (f.pad) { dirs |= direction(f); continue; }
+			// Deslizar o dedo de um botão para outro também vale.
+			const el = document.elementFromPoint(f.x, f.y);
+			const b = el && el.closest('.b[data-k]');
+			if (b) { down.add(b); b.dataset.k.split(' ').forEach((k) => { mask |= BITS[k]; }); }
+		}
+		DIRS.forEach(([k, v]) => { if (dirs & v) mask |= BITS[k]; });
+		buttons.forEach((b) => b.classList.toggle('on', down.has(b)));
+		arms.forEach((a) => a.classList.toggle('on', (dirs & Number(a.dataset.d)) !== 0));
+		tapped |= mask & ~held;
+		held = mask;
+	};
+	const release = () => { fingers.clear(); refresh(); };
+	controls.addEventListener('pointerdown', (e) => {
+		if (e.target.closest('#tela')) return;
+		e.preventDefault();
+		fingers.set(e.pointerId, { pad: !!e.target.closest('#pad'), x: e.clientX, y: e.clientY });
+		refresh();
+	});
+	addEventListener('pointermove', (e) => { const f = fingers.get(e.pointerId); if (f) { f.x = e.clientX; f.y = e.clientY; refresh(); } });
+	for (const end of ['pointerup', 'pointercancel']) addEventListener(end, (e) => { if (fingers.delete(e.pointerId)) refresh(); wake(); });
+	controls.addEventListener('touchstart', (e) => { if (!e.target.closest('#tela')) e.preventDefault(); }, { passive: false });
+	addEventListener('touchend', wake);
+	addEventListener('keydown', wake);
+	addEventListener('contextmenu', (e) => e.preventDefault());
+	for (const g of ['gesturestart', 'dblclick']) document.addEventListener(g, (e) => e.preventDefault());
+
+	window.resenhaTouch = {
+		active: touch,
+		poll() { const m = held | tapped; tapped = 0; return m; },
+		show(kind) { [pad, ...buttons].forEach((b) => { b.hidden = !b.dataset.on.split(' ').includes(kind); }); refresh(); },
+	};
+
+	// Sair do aplicativo pausa a luta e cala o som.
+	document.addEventListener('visibilitychange', () => {
+		release();
+		if (document.hidden) { if (!$('pausa').hidden) tapped |= BITS.back; audios.forEach((a) => a.suspend().catch(() => {})); } else wake();
+	});
+
+	const root = document.documentElement;
+	const canFull = root.requestFullscreen || root.webkitRequestFullscreen;
+	const isFull = () => document.fullscreenElement || document.webkitFullscreenElement || navigator.standalone || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+	const goFull = async () => {
+		try {
+			await (root.requestFullscreen ? root.requestFullscreen({ navigationUI: 'hide' }) : root.webkitRequestFullscreen());
+			if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+		} catch (e) { /* O aparelho pode recusar; o jogo segue na janela. */ }
+	};
+	const syncFull = () => { $('tela').hidden = !!isFull(); fit(); };
+	['fullscreenchange', 'webkitfullscreenchange'].forEach((n) => document.addEventListener(n, syncFull));
+	$('tela').addEventListener('click', () => { if (canFull) goFull(); else $('help').hidden = false; });
+	$('fechar').addEventListener('click', () => { $('help').hidden = true; });
+	syncFull();
+
+	const gate = $('gate');
+	gate.addEventListener('click', () => {
+		wake();
+		if (touch && canFull && !isFull()) goFull();
+		if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
+		gate.remove();
+		controls.hidden = !touch;
+		canvas.focus();
+	});
+	const fail = (text) => { $('bar').hidden = true; $('note').textContent = 'Não foi possível abrir o jogo.\n' + text; };
+
+	// Sem threads o jogo dispensa HTTPS: assim abre pelo endereço do computador na rede de casa.
+	const missing = Engine.getMissingFeatures({ threads: false }).filter((m) => !m.startsWith("Secure Context"));
+	if (missing.length) { fail('Atualize o navegador. Falta: ' + missing.join(', ')); return; }
+	new Engine({"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4355024,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}).startGame({
+		onProgress(now, total) { if (total > 0) $('bar').firstElementChild.style.width = Math.min(100, now / total * 100) + '%'; },
+	}).then(() => {
+		fit();
+		$('bar').hidden = true;
+		$('start').hidden = false;
+		$('start').textContent = touch ? 'TOQUE PARA JOGAR' : 'CLIQUE PARA JOGAR';
+		$('note').textContent = touch && !canFull && !isFull() ? 'Para jogar em tela cheia no iPhone: Compartilhar, Adicionar à Tela de Início.' : '';
+		gate.disabled = false;
+	}, (e) => fail(e && e.message ? e.message : String(e)));
+
+	if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
+
