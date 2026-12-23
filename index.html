@@ -76,6 +76,18 @@ html, body { margin: 0; height: 100%; background: #050508; color: #ffe9c4; overf
 #help h2 { margin: 0 0 8px; font-size: 18px; color: #ffcf5a; }
 #help ol { margin: 0 0 14px; padding-left: 20px; }
 #help button { width: 100%; min-height: 44px; border: 0; background: #c4222c; color: #fff; font: inherit; font-weight: 700; }
+#sala { position: absolute; inset: 0; background: rgba(5, 5, 8, .9); display: grid; place-content: center; padding: 12px max(16px, var(--r)) 12px max(16px, var(--l)); overflow: auto; touch-action: auto; }
+#sala .caixa { width: min(420px, 86vw); border: 2px solid #c98a2e; background: #1b1216; padding: 16px; display: grid; gap: 10px; text-align: center; }
+#sala h2 { margin: 0; font-size: 20px; font-style: italic; color: #ffcf5a; }
+#sala section, #sala form { display: grid; gap: 10px; margin: 0; }
+#sala p { margin: 0; font-weight: 500; }
+#sala button { min-height: 46px; border: 2px solid #c98a2e; background: #2c1a1e; color: #ffe9c4; font: inherit; font-size: 16px; cursor: pointer; }
+#sala button.forte { background: #c4222c; border-color: #ff5a3a; color: #fff; }
+#sala button:focus-visible, #sala input:focus-visible { outline: 3px solid #ffd34d; outline-offset: 2px; }
+#sala-letras, #sala-codigo { font: 700 38px/1.1 ui-monospace, Consolas, monospace; letter-spacing: .22em; color: #fff; }
+#sala-letras { -webkit-user-select: text; user-select: text; }
+#sala-codigo { width: 100%; padding: 6px 0 6px .22em; text-align: center; background: #050508; border: 2px solid #c98a2e; border-radius: 0; text-transform: uppercase; -webkit-user-select: text; user-select: text; }
+#sala-aviso { min-height: 1.35em; color: #ffcf5a; }
 </style>
 
 </head>
@@ -106,6 +118,25 @@ html, body { margin: 0; height: 100%; background: #050508; color: #ffe9c4; overf
 	<div id="start" hidden>TOQUE PARA JOGAR</div>
 	<div id="note">Carregando...</div>
 </button>
+<div id="sala" role="dialog" aria-labelledby="sala-titulo" hidden><div class="caixa">
+	<h2 id="sala-titulo">JOGAR ONLINE</h2>
+	<section id="sala-choose">
+		<button id="sala-criar" class="forte">CRIAR SALA</button>
+		<button id="sala-entrar">ENTRAR COM CÓDIGO</button>
+	</section>
+	<section id="sala-host" hidden>
+		<p>Código da sala</p>
+		<div id="sala-letras"></div>
+		<button id="sala-convidar" class="forte">CONVIDAR AMIGO</button>
+	</section>
+	<form id="sala-join" hidden>
+		<label for="sala-codigo">Código que seu amigo mandou</label>
+		<input id="sala-codigo" maxlength="8" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">
+		<button class="forte">ENTRAR</button>
+	</form>
+	<p id="sala-aviso" role="status"></p>
+	<button id="sala-fechar">VOLTAR</button>
+</div></div>
 <div id="help" hidden><div>
 	<h2>Tela cheia no iPhone</h2>
 	<ol><li>Toque em Compartilhar no Safari.</li><li>Escolha Adicionar à Tela de Início.</li><li>Abra o jogo pelo ícone novo.</li></ol>
@@ -125,6 +156,7 @@ if (!isSecureContext || !window.AudioWorkletNode) window.AudioWorkletNode = func
 };
 const wake = () => audios.forEach((a) => { if (a.state !== 'running' && a.state !== 'closed') a.resume().catch(() => {}); });
 </script>
+<script src="net.js"></script>
 <script src="index.js"></script>
 <script>
 (() => {
@@ -223,13 +255,14 @@ const wake = () => audios.forEach((a) => { if (a.state !== 'running' && a.state 
 		gate.remove();
 		controls.hidden = !touch;
 		canvas.focus();
+		if (window.resenhaNet) resenhaNet.invite();
 	});
 	const fail = (text) => { $('bar').hidden = true; $('note').textContent = 'Não foi possível abrir o jogo.\n' + text; };
 
 	// Sem threads o jogo dispensa HTTPS: assim abre pelo endereço do computador na rede de casa.
 	const missing = Engine.getMissingFeatures({ threads: false }).filter((m) => !m.startsWith("Secure Context"));
 	if (missing.length) { fail('Atualize o navegador. Falta: ' + missing.join(', ')); return; }
-	new Engine({"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4355024,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}).startGame({
+	new Engine({"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4369236,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}).startGame({
 		onProgress(now, total) { if (total > 0) $('bar').firstElementChild.style.width = Math.min(100, now / total * 100) + '%'; },
 	}).then(() => {
 		fit();
@@ -240,7 +273,13 @@ const wake = () => audios.forEach((a) => { if (a.state !== 'running' && a.state 
 		gate.disabled = false;
 	}, (e) => fail(e && e.message ? e.message : String(e)));
 
-	if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+	if ('serviceWorker' in navigator && isSecureContext) {
+		// Versão nova baixada: recarrega, mas só se a pessoa ainda não começou a jogar.
+		const had = !!navigator.serviceWorker.controller;
+		let once = false;
+		navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !once && gate.isConnected) { once = true; location.reload(); } });
+		navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+	}
 })();
 </script>
 </body>
