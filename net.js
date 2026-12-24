@@ -14,6 +14,9 @@
 	const REDIAL_MS = 4500;
 	const CONNECT_MS = 15000;
 	const MAX_QUEUE = 2000;
+	// Queda no meio da luta: tempo para refazer a conexão antes de desistir.
+	const REJOIN_MS = 18000;
+	const FULL = 'cheia';
 
 	const $ = (id) => document.getElementById(id);
 	const random = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (v) => ALPHABET[v % ALPHABET.length]).join('');
@@ -32,6 +35,8 @@
 			this.token = random(12);
 			this.done = false;
 			this.open = false;
+			// Já esteve conectada: dali em diante uma queda tenta religar.
+			this.met = false;
 			this.began = Date.now();
 			this.pending = [];
 			this.answered = false;
@@ -42,26 +47,29 @@
 		}
 
 		meet() {
-			if (this.done || this.open) return;
+			if (this.done) return;
 			const url = `${MEET}?key=peerjs&id=${this.me}&token=${this.token}&version=1.5.4`;
 			const ws = this.ws = new WebSocket(url);
 			ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } this.turn = this.turn.then(() => this.hear(m)).catch((x) => console.warn('sala:', x.message)); };
-			ws.onclose = () => { if (this.ws === ws) { this.ws = null; if (!this.done && !this.open && !this.pc) status('Sem conexão com o serviço de salas. Tentando de novo...'); } };
+			ws.onclose = () => { if (this.ws === ws) { this.ws = null; if (!this.done && !this.met && !this.pc) status('Sem conexão com o serviço de salas. Tentando de novo...'); } };
 		}
 
 		// O serviço só aceita as mensagens de uma conexão WebRTC comum: OFFER, ANSWER e CANDIDATE.
-		tell(type, call, extra) {
-			if (this.ws && this.ws.readyState === 1 && this.friend) this.ws.send(JSON.stringify({ type, dst: this.friend, payload: { ...extra, type: 'data', connectionId: call } }));
+		tell(type, call, extra, to = this.friend) {
+			if (this.ws && this.ws.readyState === 1 && to) this.ws.send(JSON.stringify({ type, dst: to, payload: { ...extra, type: 'data', connectionId: call } }));
 		}
 
 		// O celular derruba a conexão quando a pessoa sai para mandar o convite: aqui ela volta sozinha.
 		beat() {
-			if (this.done || this.open) return;
-			if (!this.ws) this.meet();
+			if (this.done) return;
+			// Quem criou segue no serviço durante a luta: atende o amigo que caiu e avisa quem chega que a sala está cheia.
+			if (!this.ws) { if (!this.open || this.side === 0) this.meet(); }
 			else if (this.ws.readyState === 1) this.ws.send('{"type":"HEARTBEAT"}');
+			if (this.open) return;
+			if (this.met && Date.now() - this.fell > REJOIN_MS) { push('!lost'); this.close(); return; }
 			if (this.side === 1) {
-				if (Date.now() - this.began > GIVE_UP_MS) { this.fail('Ninguém respondeu nessa sala. Confira o código com seu amigo.'); return; }
-				if (!this.answered && Date.now() - this.began > 9000) status('Ainda não achei a sala. Confira o código e peça para seu amigo deixar o jogo aberto.');
+				if (!this.met && Date.now() - this.began > GIVE_UP_MS) { this.fail('Ninguém respondeu nessa sala. Confira o código com seu amigo.'); return; }
+				if (!this.met && !this.answered && Date.now() - this.began > 9000) status('Ainda não achei a sala. Confira o código e peça para seu amigo deixar o jogo aberto.');
 				this.dial().catch((x) => console.warn('sala:', x.message));
 			}
 		}
@@ -80,8 +88,13 @@
 		}
 
 		async hear(m) {
-			if (this.done || this.open) return;
+			if (this.done) return;
+			if (m.type === 'EXPIRE') {
+				if (!this.met && !this.answered && this.side === 1) status('Essa sala não existe ou seu amigo saiu dela. Procurando...');
+				return;
+			}
 			if (m.type === 'OPEN') {
+				if (this.open) return;
 				status(this.side === 0 ? 'Esperando seu amigo entrar...' : 'Procurando a sala...');
 				if (this.side === 1) await this.dial();
 				return;
@@ -95,7 +108,13 @@
 			const { sdp, candidate, connectionId: call } = m.payload;
 			if (m.type === 'OFFER' && this.side === 0 && sdp && m.src.startsWith(this.me + '-') && typeof call === 'string') {
 				// Um amigo por vez; o mesmo pode religar, outro só se o primeiro não conectou.
-				if (this.pc && this.friend !== m.src && Date.now() - this.pcBorn < CONNECT_MS) return;
+				if (this.friend !== m.src && (this.met || this.pc && Date.now() - this.pcBorn < CONNECT_MS)) {
+					// O serviço só repassa mensagens de WebRTC: o recado vai num candidato vazio.
+					this.tell('CANDIDATE', call, { candidate: { candidate: '', sdpMid: FULL, sdpMLineIndex: 0 } }, m.src);
+					return;
+				}
+				// O amigo percebeu a queda antes daqui.
+				if (this.open) this.drop();
 				this.friend = m.src;
 				const pc = this.peer(call);
 				pc.ondatachannel = (e) => { if (pc === this.pc) this.wire(e.channel); };
@@ -109,6 +128,9 @@
 				this.answered = true;
 				status('Sala encontrada! Conectando...');
 				await this.pc.setRemoteDescription(sdp);
+			} else if (m.type === 'CANDIDATE' && candidate && candidate.sdpMid === FULL) {
+				if (this.side === 1 && !this.met) this.fail('Essa sala já está cheia: a luta é só para dois.');
+				return;
 			} else if (m.type === 'CANDIDATE' && candidate) {
 				this.pending.push(candidate);
 			}
@@ -126,8 +148,13 @@
 			const pc = this.pc = new RTCPeerConnection({ iceServers: ICE });
 			pc.onicecandidate = (e) => { if (e.candidate && e.candidate.candidate) this.tell('CANDIDATE', call, { candidate: e.candidate }); };
 			pc.onconnectionstatechange = () => {
-				if (pc !== this.pc || this.done || pc.connectionState !== 'failed') return;
-				if (this.open) this.lose();
+				if (pc !== this.pc || this.done) return;
+				if (pc.connectionState === 'disconnected' && this.open) {
+					// Oscilação curta volta sozinha.
+					setTimeout(() => { if (pc === this.pc && this.open && pc.connectionState !== 'connected') this.drop(); }, 3000);
+				}
+				if (pc.connectionState !== 'failed') return;
+				if (this.open) this.drop();
 				else { this.pc = null; this.answered = false; status('A rede bloqueou a conexão direta. Tentando de novo...'); }
 			};
 			return pc;
@@ -141,15 +168,28 @@
 				if (this.channels.safe && this.channels.fast) this.ready();
 			};
 			channel.onmessage = (e) => { if (pc === this.pc && typeof e.data === 'string' && e.data.length < 600) { if (this.open) push(e.data.replace(/\n/g, '')); else this.early.push(e.data); } };
-			channel.onclose = () => { if (pc === this.pc && this.open && !this.done) this.lose(); };
+			channel.onclose = () => { if (pc === this.pc && this.open && !this.done) this.drop(); };
 		}
 
 		ready() {
 			this.open = true;
-			clearInterval(this.timer);
-			if (this.ws) this.ws.close();
+			if (this.side === 1 && this.ws) this.ws.close();
+			if (this.met) { push('!back'); this.early.forEach(push); return; }
+			this.met = true;
 			inbox = [`!open ${this.side}`, ...this.early];
 			hide();
+		}
+
+		// A conexão caiu, mas a sala continua: os dois lados guardam a luta e tentam religar.
+		drop() {
+			this.open = false;
+			this.answered = false;
+			this.fell = Date.now();
+			push('!drop');
+			const old = this.pc;
+			this.pc = null;
+			if (old) old.close();
+			this.beat();
 		}
 
 		send(text, fast) {
@@ -157,8 +197,6 @@
 			// Rede entupida: comando velho não serve, o próximo pacote leva tudo de novo.
 			if (c && c.readyState === 'open' && !(fast && c.bufferedAmount > 4096)) c.send(text);
 		}
-
-		lose() { push('!lost'); this.close(); }
 
 		fail(text) { this.close(); room = null; page('choose'); status(text); }
 
@@ -207,11 +245,12 @@
 	// O jogo lê o teclado da página inteira: o que se digita na sala fica na sala.
 	for (const n of ['keydown', 'keyup', 'keypress']) $('sala').addEventListener(n, (e) => e.stopPropagation());
 	addEventListener('visibilitychange', () => { if (!document.hidden && room) room.beat(); });
+	// Fechar a página é sair de vez: o amigo não precisa esperar a reconexão.
 	addEventListener('pagehide', () => { if (room && room.open) room.send('x', false); });
 
 	const invited = clean(new URLSearchParams(location.search).get('sala') || '');
 	window.resenhaNet = {
-		build: 'bf30323b89',
+		build: '103dac6cc6',
 		openLobby() { $('sala').hidden = false; page('choose'); },
 		close() { drop(); hide(); },
 		send(text, fast) { if (room) room.send(text, fast); },

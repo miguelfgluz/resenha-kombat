@@ -262,7 +262,7 @@ const wake = () => audios.forEach((a) => { if (a.state !== 'running' && a.state 
 	// Sem threads o jogo dispensa HTTPS: assim abre pelo endereço do computador na rede de casa.
 	const missing = Engine.getMissingFeatures({ threads: false }).filter((m) => !m.startsWith("Secure Context"));
 	if (missing.length) { fail('Atualize o navegador. Falta: ' + missing.join(', ')); return; }
-	new Engine({"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4369236,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}).startGame({
+	new Engine({"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4681800,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}).startGame({
 		onProgress(now, total) { if (total > 0) $('bar').firstElementChild.style.width = Math.min(100, now / total * 100) + '%'; },
 	}).then(() => {
 		fit();
