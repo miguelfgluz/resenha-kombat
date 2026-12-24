@@ -1,5 +1,5 @@
 // Guarda o jogo no aparelho: abre rápido e funciona sem internet. A versão muda a cada exportação.
-const CACHE = 'resenha-kombat-b09d2b564f1c';
+const CACHE = 'resenha-kombat-0183ead2e1e1';
 const FILES = ['./', 'index.js', 'net.js', 'index.wasm', 'index.pck', 'index.audio.worklet.js', 'index.audio.position.worklet.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', (e) => {
 	e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting()));

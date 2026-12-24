@@ -34,6 +34,7 @@ html, body { margin: 0; height: 100%; background: #050508; color: #ffe9c4; overf
 .b small { font-size: 9px; font-weight: 600; opacity: .85; }
 .hit { width: var(--s); height: var(--s); }
 .heavy { border-color: #ff5a3a; }
+#controls .cheio:not(.on) { background: rgba(201, 138, 46, .92); color: #fff; box-shadow: 0 0 10px 2px rgba(255, 211, 77, .75); }
 #lp { right: calc(var(--r) * .6 + var(--s) * 1.22 + 6px); bottom: calc(var(--b) + 40px + var(--s) * 1.12); }
 #hp { right: calc(var(--r) * .6 + 6px); bottom: calc(var(--b) + 40px + var(--s) * 1.12); }
 #lk { right: calc(var(--r) * .6 + var(--s) * 1.22 + 6px); bottom: calc(var(--b) + 40px); }
@@ -180,6 +181,8 @@ const wake = () => audios.forEach((a) => { if (a.state !== 'running' && a.state 
 	fit();
 
 	let held = 0, tapped = 0;
+	// `fresh` = botões tocados de novo; `last` = o que o jogo já recebeu; `lit` = desenhados como apertados.
+	let fresh = 0, last = 0, lit = new Set();
 	const fingers = new Map();
 	const direction = (f) => {
 		const r = pad.getBoundingClientRect();
@@ -201,6 +204,8 @@ const wake = () => audios.forEach((a) => { if (a.state !== 'running' && a.state 
 		}
 		DIRS.forEach(([k, v]) => { if (dirs & v) mask |= BITS[k]; });
 		buttons.forEach((b) => b.classList.toggle('on', down.has(b)));
+		for (const b of down) if (!lit.has(b)) b.dataset.k.split(' ').forEach((k) => { fresh |= BITS[k]; });
+		lit = down;
 		arms.forEach((a) => a.classList.toggle('on', (dirs & Number(a.dataset.d)) !== 0));
 		tapped |= mask & ~held;
 		held = mask;
@@ -222,8 +227,16 @@ const wake = () => audios.forEach((a) => { if (a.state !== 'running' && a.state 
 
 	window.resenhaTouch = {
 		active: touch,
-		poll() { const m = held | tapped; tapped = 0; return m; },
-		show(kind) { [pad, ...buttons].forEach((b) => { b.hidden = !b.dataset.on.split(' ').includes(kind); }); refresh(); },
+		// Botão que já estava apertado (SUPREMO com um dedo no SOCO) solta por um quadro, para o jogo ver o novo toque.
+		poll() {
+			const again = fresh & last;
+			const m = (held | tapped) & ~again;
+			tapped = again; fresh = 0; last = m;
+			return m;
+		},
+		power(ready) { $('supremo').classList.toggle('cheio', !!(ready & 1)); $('furia').classList.toggle('cheio', !!(ready & 2)); },
+		// Tela nova: dedo que ficou no vidro não vale nela, só um toque novo.
+		show(kind) { fingers.clear(); tapped = 0; fresh = 0; [pad, ...buttons].forEach((b) => { b.hidden = !b.dataset.on.split(' ').includes(kind); }); refresh(); },
 	};
 
 	// Sair do aplicativo pausa a luta e cala o som.
@@ -262,7 +275,7 @@ const wake = () => audios.forEach((a) => { if (a.state !== 'running' && a.state 
 	// Sem threads o jogo dispensa HTTPS: assim abre pelo endereço do computador na rede de casa.
 	const missing = Engine.getMissingFeatures({ threads: false }).filter((m) => !m.startsWith("Secure Context"));
 	if (missing.length) { fail('Atualize o navegador. Falta: ' + missing.join(', ')); return; }
-	new Engine({"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4681800,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}).startGame({
+	new Engine({"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4683832,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}).startGame({
 		onProgress(now, total) { if (total > 0) $('bar').firstElementChild.style.width = Math.min(100, now / total * 100) + '%'; },
 	}).then(() => {
 		fit();
