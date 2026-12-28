@@ -250,7 +250,7 @@
 
 	const invited = clean(new URLSearchParams(location.search).get('sala') || '');
 	window.resenhaNet = {
-		build: 'c4a9183581',
+		build: '36956fa138',
 		openLobby() { $('sala').hidden = false; page('choose'); },
 		close() { drop(); hide(); },
 		send(text, fast) { if (room) room.send(text, fast); },
